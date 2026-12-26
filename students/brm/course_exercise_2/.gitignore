@@ -1,0 +1,10 @@
+# Build artifacts and executables
+*.o
+*.mod
+ex2
+ex2_mpi
+ex2_omp
+random_sphere
+
+# Generated simulation data files
+*.dat
