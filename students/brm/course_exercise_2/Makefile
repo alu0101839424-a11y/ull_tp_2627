@@ -3,13 +3,17 @@ FFLAGS = -Wall -Wextra -fcheck=all -O2
 
 OBJS = kinds.o geometry.o particle.o barnes_hut.o
 
-.PHONY: all clean
+.PHONY: all test clean
 
 #target
 all: ex2
 
 ex2: $(OBJS) ex2.f90
 	$(FC) $(FFLAGS) -o $@ ex2.f90 $(OBJS)
+
+#validation against exercise 1
+test: ex2
+	python3 validate.py
 
 #dependencies
 kinds.o: kinds.f90
