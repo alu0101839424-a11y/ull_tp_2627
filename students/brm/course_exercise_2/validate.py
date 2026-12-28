@@ -16,6 +16,7 @@ EX1_DIR = BASE_DIR.parent / "course_exercise_1"
 LECTURE_EX1_DIR = BASE_DIR.parents[2] / "lectures" / "exercise_1"
 
 EX2_BIN = BASE_DIR / "ex2"
+EX2_MPI_BIN = BASE_DIR / "ex2_mpi"
 EX1_BIN = EX1_DIR / "ex1"
 INPUT_3BODY = LECTURE_EX1_DIR / "input.dat"
 RANDOM_SPHERE_SRC = LECTURE_EX1_DIR / "random_sphere.f90"
@@ -25,10 +26,10 @@ TOL = 1.0e-6
 
 
 def ensure_built():
-    """Compile ex2 and ex1 if their executables are not present."""
-    if not EX2_BIN.exists():
-        print("Building ex2...")
-        subprocess.run(["make", "-C", str(BASE_DIR), "ex2"], check=True)
+    """Compile ex2, ex2_mpi, and ex1 if their executables are not present."""
+    if not EX2_BIN.exists() or not EX2_MPI_BIN.exists():
+        print("Building ex2 and ex2_mpi...")
+        subprocess.run(["make", "-C", str(BASE_DIR), "all"], check=True)
     if not EX1_BIN.exists():
         print("Building Exercise 1 (ex1)...")
         subprocess.run(["make", "-C", str(EX1_DIR), "ex1"], check=True)
@@ -200,6 +201,51 @@ def main():
         print(
             f"[{'PASS' if ok3 else 'FAIL'}] Test 3 — 3-body unsoftened direct sum "
             f"(theta=0, eps=0, {len(rows_ex2_zero)} snapshots): max abs diff = {diff3:.3e}"
+        )
+
+        # 4. compare MPI version (ex2_mpi) against serial ex2 for 1, 2, 3 and 4 ranks
+        # np=3 does not divide 100 so this also checks uneven block sizes
+        dir_ser = tmpdir / "test4_serial"
+        dir_ser.mkdir()
+        subprocess.run([str(EX2_BIN), str(sphere_100)], cwd=dir_ser, check=True)
+        rows_serial = parse_output(dir_ser / "output.dat")
+
+        for np_ranks in (1, 2, 3, 4):
+            dir_mpi = tmpdir / f"test4_mpi_np{np_ranks}"
+            dir_mpi.mkdir()
+            subprocess.run(
+                ["mpirun", "-np", str(np_ranks), str(EX2_MPI_BIN), str(sphere_100)],
+                cwd=dir_mpi,
+                check=True,
+            )
+            rows_mpi = parse_output(dir_mpi / "output.dat")
+            diff_mpi = max_row_diff(rows_serial, rows_mpi)
+            ok_mpi = diff_mpi < TOL
+            all_passed = all_passed and ok_mpi
+            print(
+                f"[{'PASS' if ok_mpi else 'FAIL'}] Test 4 (np={np_ranks}): 100-particle sphere "
+                f"ex2_mpi vs ex2 ({len(rows_mpi)} snapshots), max abs diff = {diff_mpi:.3e}"
+            )
+
+        # 5. check edge case where we have more ranks than particles (3 bodies, 4 ranks)
+        dir_ser3 = tmpdir / "test5_serial"
+        dir_mpi3 = tmpdir / "test5_mpi_np4"
+        dir_ser3.mkdir()
+        dir_mpi3.mkdir()
+        subprocess.run([str(EX2_BIN), str(short_3body)], cwd=dir_ser3, check=True)
+        subprocess.run(
+            ["mpirun", "-np", "4", str(EX2_MPI_BIN), str(short_3body)],
+            cwd=dir_mpi3,
+            check=True,
+        )
+        diff5 = max_row_diff(
+            parse_output(dir_ser3 / "output.dat"), parse_output(dir_mpi3 / "output.dat")
+        )
+        ok5 = diff5 < TOL
+        all_passed = all_passed and ok5
+        print(
+            f"[{'PASS' if ok5 else 'FAIL'}] Test 5 (np=4, N=3): more ranks than particles "
+            f"ex2_mpi vs ex2, max abs diff = {diff5:.3e}"
         )
 
     if not all_passed:
