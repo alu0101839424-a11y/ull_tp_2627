@@ -6,6 +6,7 @@ same gravitational accelerations and particle trajectories as the direct-sum
 """
 
 import math
+import os
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,7 @@ LECTURE_EX1_DIR = BASE_DIR.parents[2] / "lectures" / "exercise_1"
 
 EX2_BIN = BASE_DIR / "ex2"
 EX2_MPI_BIN = BASE_DIR / "ex2_mpi"
+EX2_OMP_BIN = BASE_DIR / "ex2_omp"
 EX1_BIN = EX1_DIR / "ex1"
 INPUT_3BODY = LECTURE_EX1_DIR / "input.dat"
 RANDOM_SPHERE_SRC = LECTURE_EX1_DIR / "random_sphere.f90"
@@ -26,9 +28,9 @@ TOL = 1.0e-6
 
 
 def ensure_built():
-    """Compile ex2, ex2_mpi, and ex1 if their executables are not present."""
-    if not EX2_BIN.exists() or not EX2_MPI_BIN.exists():
-        print("Building ex2 and ex2_mpi...")
+    """Compile ex2, ex2_mpi, ex2_omp, and ex1 if their executables are not present."""
+    if not EX2_BIN.exists() or not EX2_MPI_BIN.exists() or not EX2_OMP_BIN.exists():
+        print("Building ex2, ex2_mpi and ex2_omp...")
         subprocess.run(["make", "-C", str(BASE_DIR), "all"], check=True)
     if not EX1_BIN.exists():
         print("Building Exercise 1 (ex1)...")
@@ -247,6 +249,28 @@ def main():
             f"[{'PASS' if ok5 else 'FAIL'}] Test 5 (np=4, N=3): more ranks than particles "
             f"ex2_mpi vs ex2, max abs diff = {diff5:.3e}"
         )
+
+        # 6. check openmp version with both static and dynamic schedules against serial ex2
+        for sched in ("static", "dynamic"):
+            dir_omp = tmpdir / f"test6_omp_{sched}"
+            dir_omp.mkdir()
+            env = os.environ.copy()
+            env["OMP_NUM_THREADS"] = "4"
+            env["OMP_SCHEDULE"] = sched
+            subprocess.run(
+                [str(EX2_OMP_BIN), str(sphere_100)],
+                cwd=dir_omp,
+                env=env,
+                check=True,
+            )
+            rows_omp = parse_output(dir_omp / "output.dat")
+            diff_omp = max_row_diff(rows_serial, rows_omp)
+            ok_omp = diff_omp < TOL
+            all_passed = all_passed and ok_omp
+            print(
+                f"[{'PASS' if ok_omp else 'FAIL'}] Test 6 (omp {sched}, 4 threads): 100-particle sphere "
+                f"ex2_omp vs ex2, max abs diff = {diff_omp:.3e}"
+            )
 
     if not all_passed:
         print("\nValidation FAILED.")

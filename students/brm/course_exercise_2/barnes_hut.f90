@@ -60,11 +60,15 @@ contains
     call build_tree(root, bodies)
     call compute_masses(root, bodies)
 
-    ! 2. Walk the tree for each particle in the requested range
+    ! 2. walk the tree for each particle in the requested range
+    ! each thread writes to its own a(i - first_idx + 1) so there is no race condition
+    ! schedule(runtime) lets us compare static vs dynamic via OMP_SCHEDULE without recompiling
+    !$omp parallel do default(shared) private(i) schedule(runtime)
     do i = first_idx, last_idx
       a(i - first_idx + 1) = vector3d(0.0_dp, 0.0_dp, 0.0_dp)
       call add_acceleration(root, i, bodies, a(i - first_idx + 1), theta_val, eps_val)
     end do
+    !$omp end parallel do
 
     ! 3. Free all tree memory before returning
     call delete_children(root)
